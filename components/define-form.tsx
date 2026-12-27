@@ -11,6 +11,7 @@ import {
 import { FormEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { serializeAnkiTsv } from "@/lib/anki-export";
 import {
   addFlashcard as addFlashcardRequest,
   ApiClientError,
@@ -263,6 +264,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
   const [result, setResult] = useState<DefineApiSuccess | null>(null);
   const [historyActionError, setHistoryActionError] = useState<string | null>(null);
   const [flashcardsActionError, setFlashcardsActionError] = useState<string | null>(null);
+  const [showAnkiHelp, setShowAnkiHelp] = useState(false);
   const [expandedFlashcardId, setExpandedFlashcardId] = useState<string | null>(null);
   const [dismissedImportPrompt, setDismissedImportPrompt] = useState(false);
   const guestStore = useSyncExternalStore(
@@ -643,6 +645,16 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
     ? historyQuery.data?.pages.flatMap((page) => page.items) ?? []
     : guestHistoryItems;
   const flashcards = isSignedIn ? flashcardsQuery.data ?? [] : guestFlashcards;
+  // The flashcards GET returns all saved cards, unlike paginated history.
+  // Don't download optimistic cards while they still contain only a preview.
+  const canExport =
+    !isSignedIn ||
+    (flashcardsQuery.isSuccess &&
+      flashcardsQuery.fetchStatus === "idle" &&
+      !addFlashcardMutation.isPending &&
+      !removeFlashcardMutation.isPending &&
+      !deleteHistoryMutation.isPending &&
+      !importGuestDataMutation.isPending);
   const isLoading = defineMutation.isPending;
   const isHistoryLoading = isSignedIn ? historyQuery.isPending && !historyQuery.data : false;
   const isHistoryLoadingMore = isSignedIn ? historyQuery.isFetchingNextPage : false;
@@ -777,6 +789,35 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
     }
   }
 
+  function handleExportToAnki() {
+    setFlashcardsActionError(null);
+    setShowAnkiHelp(false);
+    try {
+      const tsv = serializeAnkiTsv(flashcards);
+      if (!tsv) {
+        setFlashcardsActionError("No saved words to export.");
+        return;
+      }
+
+      const file = new Blob([tsv], { type: "text/tab-separated-values;charset=utf-8" });
+      const link = document.createElement("a");
+      link.download = "danci.tsv";
+      const url = URL.createObjectURL(file);
+      try {
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        setShowAnkiHelp(true);
+      } finally {
+        link.remove();
+        // Safari may still be opening the download when the click returns.
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    } catch {
+      setFlashcardsActionError("Couldn’t download your flashcards. Please try again.");
+    }
+  }
+
   function handleImportGuestData() {
     const payload = normalizeGuestImportPayload(guestStore);
     if (!guestStoreHasContent(payload)) {
@@ -880,6 +921,9 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             variant={activeView === "flashcards" ? "default" : "ghost"}
             className="h-10 rounded-xl px-2 text-sm font-semibold sm:h-11 sm:text-base"
             onClick={() => {
+              if (isSignedIn && activeView !== "flashcards") {
+                void flashcardsQuery.refetch();
+              }
               setActiveView("flashcards");
             }}
           >
@@ -1161,11 +1205,34 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
                 Loading...
               </span>
+            ) : flashcards.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-xl"
+                disabled={!canExport}
+                onClick={handleExportToAnki}
+              >
+                Export to Anki
+              </Button>
             ) : null}
           </div>
 
+          {showAnkiHelp && flashcards.length > 0 ? (
+            <p role="status" className="mt-3 text-sm leading-relaxed text-slate-700">
+              In Anki, create or select the <strong>Danci</strong> deck. Import{" "}
+              <strong>danci.tsv</strong> as <strong>Basic</strong> with HTML enabled.
+              Choose <strong>Note type and deck</strong> for Match scope and{" "}
+              <strong>Ignore</strong> for Existing notes to avoid changing any cards.
+              Each snapshot keeps one card per word, regardless of capitalization or meaning.
+            </p>
+          ) : null}
+
           {flashcardsError ? (
-            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
               {flashcardsError}
             </p>
           ) : null}
