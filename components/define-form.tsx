@@ -254,9 +254,26 @@ function createOptimisticFlashcard(item: HistoryItem, flashcardId: string): Flas
   };
 }
 
+function focusAfterRowRemoval(
+  button: HTMLButtonElement,
+  fallback: HTMLButtonElement | null,
+) {
+  if (document.activeElement !== button) {
+    return;
+  }
+
+  const row = button.closest("article");
+  const selector = "button[data-row-remove]:not(:disabled)";
+  const next = row?.nextElementSibling?.querySelector<HTMLButtonElement>(selector);
+  const previous = row?.previousElementSibling?.querySelector<HTMLButtonElement>(selector);
+  (next ?? previous ?? fallback)?.focus({ preventScroll: true });
+}
+
 export function DefineForm({ isSignedIn }: DefineFormProps) {
   const queryClient = useQueryClient();
   const phraseTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const historyManageButtonRef = useRef<HTMLButtonElement | null>(null);
+  const flashcardsManageButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [activeView, setActiveView] = useState<ActiveView>("define");
   const [managedView, setManagedView] = useState<ManageableView | null>(null);
@@ -666,6 +683,17 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
   const isFlashcardsLoading = isSignedIn
     ? flashcardsQuery.isPending && !flashcardsQuery.data
     : false;
+  const historyPendingMessage = deleteHistoryMutation.isPending
+    ? "Deleting history entry…"
+    : addFlashcardMutation.isPending
+      ? "Adding flashcard…"
+      : removeFlashcardMutation.isPending && !removeFlashcardMutation.variables?.fromFlashcardsView
+        ? "Removing flashcard…"
+        : "";
+  const flashcardsPendingMessage =
+    removeFlashcardMutation.isPending && removeFlashcardMutation.variables?.fromFlashcardsView
+      ? "Removing flashcard…"
+      : "";
   const historyError =
     historyActionError ??
     (isSignedIn && historyQuery.error
@@ -1087,18 +1115,14 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {isSignedIn && historyQuery.isFetching ? (
-                <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
-                  Loading...
-                </span>
-              ) : null}
               {historyItems.length > 0 || isManagingHistory ? (
                 <Button
                   type="button"
                   variant={isManagingHistory ? "default" : "outline"}
-                  className="h-11 rounded-xl"
+                  className="h-11 min-w-[5.5rem] rounded-xl"
                   aria-expanded={isManagingHistory}
                   aria-controls="history-list"
+                  ref={historyManageButtonRef}
                   onClick={() => toggleManage("history")}
                 >
                   {isManagingHistory ? "Done" : "Manage"}
@@ -1107,10 +1131,16 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             </div>
           </div>
 
+          <p role="status" className="sr-only">{historyPendingMessage}</p>
+
           {historyError ? (
-            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {historyError}
             </p>
+          ) : null}
+
+          {isHistoryLoading ? (
+            <p role="status" className="mt-3 text-sm text-slate-600">Loading history...</p>
           ) : null}
 
           {!isHistoryLoading && historyItems.length === 0 ? (
@@ -1126,8 +1156,9 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               const isRemoving =
                 isSignedIn &&
                 removeFlashcardMutation.isPending &&
-                item.flashcard !== null &&
-                removeFlashcardMutation.variables?.flashcardId === item.flashcard.id;
+                (removeFlashcardMutation.variables?.historyId === item.id ||
+                  (item.flashcard !== null &&
+                    removeFlashcardMutation.variables?.flashcardId === item.flashcard.id));
               const isDeleting =
                 isSignedIn &&
                 deleteHistoryMutation.isPending &&
@@ -1159,9 +1190,13 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                           type="button"
                           size="sm"
                           variant={item.flashcard ? "secondary" : "outline"}
-                          className="h-auto min-h-9 flex-1 rounded-xl py-2 leading-tight whitespace-normal sm:flex-none"
-                          disabled={isAdding || isRemoving || isDeleting}
+                          className="h-auto min-h-9 flex-1 rounded-xl py-2 leading-tight whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-w-32 sm:flex-none"
+                          aria-disabled={isAdding || isRemoving || isDeleting}
+                          aria-busy={isAdding || isRemoving}
                           onClick={() => {
+                            if (isAdding || isRemoving || isDeleting) {
+                              return;
+                            }
                             if (item.flashcard) {
                               handleRemoveFlashcard({
                                 flashcardId: item.flashcard.id,
@@ -1181,7 +1216,10 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                           variant="outline"
                           className="h-auto min-h-9 flex-1 rounded-xl py-2 leading-tight whitespace-normal sm:flex-none"
                           disabled={isAdding || isRemoving || isDeleting}
-                          onClick={() => {
+                          aria-busy={isDeleting}
+                          data-row-remove
+                          onClick={(event) => {
+                            focusAfterRowRemoval(event.currentTarget, historyManageButtonRef.current);
                             handleDeleteHistory({
                               historyId: item.id,
                               flashcardId: item.flashcard?.id,
@@ -1234,16 +1272,12 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {isSignedIn && flashcardsQuery.isFetching ? (
-                <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
-                  Loading...
-                </span>
-              ) : flashcards.length > 0 ? (
+              {flashcards.length > 0 || isManagingFlashcards ? (
                 <Button
                   type="button"
                   variant="outline"
                   className="h-11 rounded-xl"
-                  disabled={!canExport}
+                  disabled={!canExport || flashcards.length === 0}
                   onClick={handleExportToAnki}
                 >
                   Export to Anki
@@ -1253,9 +1287,10 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                 <Button
                   type="button"
                   variant={isManagingFlashcards ? "default" : "outline"}
-                  className="h-11 rounded-xl"
+                  className="h-11 min-w-[5.5rem] rounded-xl"
                   aria-expanded={isManagingFlashcards}
                   aria-controls="flashcards-list"
+                  ref={flashcardsManageButtonRef}
                   onClick={() => toggleManage("flashcards")}
                 >
                   {isManagingFlashcards ? "Done" : "Manage"}
@@ -1263,6 +1298,8 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               ) : null}
             </div>
           </div>
+
+          <p role="status" className="sr-only">{flashcardsPendingMessage}</p>
 
           {showAnkiHelp && flashcards.length > 0 ? (
             <p role="status" className="mt-3 text-sm leading-relaxed text-slate-700">
@@ -1284,7 +1321,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
           ) : null}
 
           {isFlashcardsLoading ? (
-            <p className="mt-3 text-sm text-slate-600">Loading flashcards...</p>
+            <p role="status" className="mt-3 text-sm text-slate-600">Loading flashcards...</p>
           ) : null}
 
           {!isFlashcardsLoading && flashcards.length === 0 ? (
@@ -1323,7 +1360,10 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                         variant="outline"
                         className="h-8 shrink-0 rounded-xl px-3 text-xs whitespace-nowrap sm:text-sm"
                         disabled={isRemoving}
-                        onClick={() => {
+                        aria-busy={isRemoving}
+                        data-row-remove
+                        onClick={(event) => {
+                          focusAfterRowRemoval(event.currentTarget, flashcardsManageButtonRef.current);
                           handleRemoveFlashcard({
                             flashcardId: card.id,
                             historyId: card.lookupHistoryId ?? undefined,
