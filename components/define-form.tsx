@@ -63,6 +63,9 @@ type WordSegment = {
   normalizedWord?: string;
 };
 
+type ManageableView = "history" | "flashcards";
+type ActiveView = "define" | ManageableView;
+
 type DefineFormProps = {
   isSignedIn: boolean;
 };
@@ -255,9 +258,10 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
   const queryClient = useQueryClient();
   const phraseTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const [activeView, setActiveView] = useState<"define" | "history" | "flashcards">(
-    "define",
-  );
+  const [activeView, setActiveView] = useState<ActiveView>("define");
+  const [managedView, setManagedView] = useState<ManageableView | null>(null);
+  const isManagingHistory = managedView === "history";
+  const isManagingFlashcards = managedView === "flashcards";
   const [phrase, setPhrase] = useState("");
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -497,6 +501,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
     onSuccess: async (payload) => {
       setResult(payload);
       setActiveView("define");
+      setManagedView(null);
       setPhrase("");
       setSelectedWord(null);
       if (phraseTextareaRef.current) {
@@ -818,6 +823,20 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
     }
   }
 
+  function changeView(view: ActiveView) {
+    if (view !== activeView) {
+      setManagedView(null);
+      if (view === "flashcards" && isSignedIn) {
+        void flashcardsQuery.refetch();
+      }
+    }
+    setActiveView(view);
+  }
+
+  function toggleManage(view: ManageableView) {
+    setManagedView((current) => (current === view ? null : view));
+  }
+
   function handleImportGuestData() {
     const payload = normalizeGuestImportPayload(guestStore);
     if (!guestStoreHasContent(payload)) {
@@ -898,9 +917,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             size="lg"
             variant={activeView === "define" ? "default" : "ghost"}
             className="h-10 rounded-xl px-2 text-sm font-semibold sm:h-11 sm:text-base"
-            onClick={() => {
-              setActiveView("define");
-            }}
+            onClick={() => changeView("define")}
           >
             Define
           </Button>
@@ -909,9 +926,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             size="lg"
             variant={activeView === "history" ? "default" : "ghost"}
             className="h-10 rounded-xl px-2 text-sm font-semibold sm:h-11 sm:text-base"
-            onClick={() => {
-              setActiveView("history");
-            }}
+            onClick={() => changeView("history")}
           >
             History
           </Button>
@@ -920,12 +935,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             size="lg"
             variant={activeView === "flashcards" ? "default" : "ghost"}
             className="h-10 rounded-xl px-2 text-sm font-semibold sm:h-11 sm:text-base"
-            onClick={() => {
-              if (isSignedIn && activeView !== "flashcards") {
-                void flashcardsQuery.refetch();
-              }
-              setActiveView("flashcards");
-            }}
+            onClick={() => changeView("flashcards")}
           >
             Flashcards
           </Button>
@@ -1072,15 +1082,29 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               <p className="home-result-label !mb-1">Recent Lookups</p>
               <p className="text-sm text-slate-600">
                 {isSignedIn
-                  ? "Sentence + actions."
+                  ? "Your saved sentences and meanings."
                   : `Guest mode allows up to ${GUEST_HISTORY_LIMIT} lookups on this device.`}
               </p>
             </div>
-            {isSignedIn && historyQuery.isFetching ? (
-              <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
-                Loading...
-              </span>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {isSignedIn && historyQuery.isFetching ? (
+                <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
+                  Loading...
+                </span>
+              ) : null}
+              {historyItems.length > 0 || isManagingHistory ? (
+                <Button
+                  type="button"
+                  variant={isManagingHistory ? "default" : "outline"}
+                  className="h-11 rounded-xl"
+                  aria-expanded={isManagingHistory}
+                  aria-controls="history-list"
+                  onClick={() => toggleManage("history")}
+                >
+                  {isManagingHistory ? "Done" : "Manage"}
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           {historyError ? (
@@ -1093,7 +1117,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             <p className="mt-3 text-sm text-slate-600">No history yet. Define a phrase to start.</p>
           ) : null}
 
-          <div className="mt-3 flex flex-col gap-3">
+          <div id="history-list" className="mt-3 flex flex-col gap-3">
             {historyItems.map((item) => {
               const isAdding =
                 isSignedIn &&
@@ -1114,7 +1138,13 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                   key={item.id}
                   className="rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 sm:py-3.5"
                 >
-                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div
+                    className={
+                      isManagingHistory
+                        ? "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                        : "min-w-0"
+                    }
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm leading-[1.6] break-words text-slate-700">
                         {renderHighlightedSentence(item.phraseInput, item.targetText)}
@@ -1123,43 +1153,45 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                         {item.resultPreview ?? "Meaning unavailable."}
                       </p>
                     </div>
-                    <div className="flex min-w-0 w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={item.flashcard ? "secondary" : "outline"}
-                        className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
-                        disabled={isAdding || isRemoving || isDeleting}
-                        onClick={() => {
-                          if (item.flashcard) {
-                            handleRemoveFlashcard({
-                              flashcardId: item.flashcard.id,
-                              historyId: item.id,
-                            });
-                            return;
-                          }
+                    {isManagingHistory ? (
+                      <div className="flex min-w-0 w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={item.flashcard ? "secondary" : "outline"}
+                          className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
+                          disabled={isAdding || isRemoving || isDeleting}
+                          onClick={() => {
+                            if (item.flashcard) {
+                              handleRemoveFlashcard({
+                                flashcardId: item.flashcard.id,
+                                historyId: item.id,
+                              });
+                              return;
+                            }
 
-                          handleAddFlashcard(item);
-                        }}
-                      >
-                        {item.flashcard ? "Added" : "Add Flashcard"}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
-                        disabled={isAdding || isRemoving || isDeleting}
-                        onClick={() => {
-                          handleDeleteHistory({
-                            historyId: item.id,
-                            flashcardId: item.flashcard?.id,
-                          });
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+                            handleAddFlashcard(item);
+                          }}
+                        >
+                          {item.flashcard ? "Added" : "Add Flashcard"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
+                          disabled={isAdding || isRemoving || isDeleting}
+                          onClick={() => {
+                            handleDeleteHistory({
+                              historyId: item.id,
+                              flashcardId: item.flashcard?.id,
+                            });
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -1168,7 +1200,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
 
           {!isSignedIn && historyItems.length >= GUEST_HISTORY_LIMIT ? (
             <p className="mt-4 text-sm text-slate-600">
-              You have reached the guest lookup limit. Delete a lookup or sign in to keep going.
+              You have reached the guest lookup limit. Tap Manage to delete a lookup or sign in to keep going.
             </p>
           ) : null}
 
@@ -1201,21 +1233,35 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                   : `Guest mode can keep up to ${GUEST_FLASHCARD_LIMIT} flashcards.`}
               </p>
             </div>
-            {isSignedIn && flashcardsQuery.isFetching ? (
-              <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
-                Loading...
-              </span>
-            ) : flashcards.length > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-xl"
-                disabled={!canExport}
-                onClick={handleExportToAnki}
-              >
-                Export to Anki
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {isSignedIn && flashcardsQuery.isFetching ? (
+                <span className="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">
+                  Loading...
+                </span>
+              ) : flashcards.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-xl"
+                  disabled={!canExport}
+                  onClick={handleExportToAnki}
+                >
+                  Export to Anki
+                </Button>
+              ) : null}
+              {flashcards.length > 0 || isManagingFlashcards ? (
+                <Button
+                  type="button"
+                  variant={isManagingFlashcards ? "default" : "outline"}
+                  className="h-11 rounded-xl"
+                  aria-expanded={isManagingFlashcards}
+                  aria-controls="flashcards-list"
+                  onClick={() => toggleManage("flashcards")}
+                >
+                  {isManagingFlashcards ? "Done" : "Manage"}
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           {showAnkiHelp && flashcards.length > 0 ? (
@@ -1245,7 +1291,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
             <p className="mt-3 text-sm text-slate-600">No flashcards yet. Add one from history.</p>
           ) : null}
 
-          <div className="mt-3 flex flex-col gap-3">
+          <div id="flashcards-list" className="mt-3 flex flex-col gap-3">
             {flashcards.map((card) => {
               const isExpanded = expandedFlashcardId === card.id;
               const isRemoving =
@@ -1270,22 +1316,24 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                         {card.term}
                       </p>
                     </button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 shrink-0 rounded-xl px-3 text-xs whitespace-nowrap sm:text-sm"
-                      disabled={isRemoving}
-                      onClick={() => {
-                        handleRemoveFlashcard({
-                          flashcardId: card.id,
-                          historyId: card.lookupHistoryId ?? undefined,
-                          fromFlashcardsView: true,
-                        });
-                      }}
-                    >
-                      Remove
-                    </Button>
+                    {isManagingFlashcards ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 shrink-0 rounded-xl px-3 text-xs whitespace-nowrap sm:text-sm"
+                        disabled={isRemoving}
+                        onClick={() => {
+                          handleRemoveFlashcard({
+                            flashcardId: card.id,
+                            historyId: card.lookupHistoryId ?? undefined,
+                            fromFlashcardsView: true,
+                          });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
                   </div>
 
                   {isExpanded && card.content ? (
