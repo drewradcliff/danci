@@ -848,7 +848,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
   }
 
   return (
-    <section className="home-workspace">
+    <section className="home-workspace min-w-0">
       <div className="rounded-2xl border border-slate-200/85 bg-white/75 p-3 text-sm text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         {isSignedIn ? (
           showImportPrompt ? (
@@ -1076,7 +1076,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
       ) : null}
 
       {activeView === "history" ? (
-        <section className="mt-4 rounded-2xl border border-slate-200/85 bg-white/75 p-3 sm:p-4">
+        <section className="mt-4 min-w-0 rounded-2xl border border-slate-200/85 bg-white/75 p-3 sm:p-4">
           <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center sm:gap-3">
             <div>
               <p className="home-result-label !mb-1">Recent Lookups</p>
@@ -1136,7 +1136,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 sm:py-3.5"
+                  className="min-w-0 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 sm:py-3.5"
                 >
                   <div
                     className={
@@ -1146,10 +1146,10 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                     }
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm leading-[1.6] break-words text-slate-700">
+                      <p className="text-sm leading-[1.6] [overflow-wrap:anywhere] text-slate-700">
                         {renderHighlightedSentence(item.phraseInput, item.targetText)}
                       </p>
-                      <p className="mt-1 truncate text-sm leading-[1.5] text-slate-500">
+                      <p className="mt-1 text-sm leading-[1.5] [overflow-wrap:anywhere] text-slate-500 sm:truncate">
                         {item.resultPreview ?? "Meaning unavailable."}
                       </p>
                     </div>
@@ -1159,7 +1159,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                           type="button"
                           size="sm"
                           variant={item.flashcard ? "secondary" : "outline"}
-                          className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
+                          className="h-auto min-h-9 flex-1 rounded-xl py-2 leading-tight whitespace-normal sm:flex-none"
                           disabled={isAdding || isRemoving || isDeleting}
                           onClick={() => {
                             if (item.flashcard) {
@@ -1179,7 +1179,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="min-h-9 flex-1 rounded-xl whitespace-normal sm:flex-none"
+                          className="h-auto min-h-9 flex-1 rounded-xl py-2 leading-tight whitespace-normal sm:flex-none"
                           disabled={isAdding || isRemoving || isDeleting}
                           onClick={() => {
                             handleDeleteHistory({
@@ -1223,7 +1223,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
       ) : null}
 
       {activeView === "flashcards" ? (
-        <section className="mt-4 rounded-2xl border border-slate-200/85 bg-white/75 p-3 sm:p-4">
+        <section className="mt-4 min-w-0 rounded-2xl border border-slate-200/85 bg-white/75 p-3 sm:p-4">
           <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center sm:gap-3">
             <div>
               <p className="home-result-label !mb-1">Flashcards</p>
@@ -1302,7 +1302,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
               return (
                 <article
                   key={card.id}
-                  className="rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 sm:py-3.5"
+                  className="min-w-0 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 sm:py-3.5"
                 >
                   <div className="flex items-start justify-between gap-3 sm:items-center">
                     <button
@@ -1312,7 +1312,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
                         setExpandedFlashcardId((current) => (current === card.id ? null : card.id));
                       }}
                     >
-                      <p className="break-words text-lg font-semibold text-slate-800">
+                      <p className="text-lg font-semibold [overflow-wrap:anywhere] text-slate-800">
                         {card.term}
                       </p>
                     </button>
@@ -1395,7 +1395,7 @@ export function DefineForm({ isSignedIn }: DefineFormProps) {
 
                       <div className="mt-3">
                         <p className="home-result-label">Original Sentence</p>
-                        <p className="text-sm leading-[1.6] text-slate-700">
+                        <p className="text-sm leading-[1.6] [overflow-wrap:anywhere] text-slate-700">
                           {renderHighlightedSentence(
                             card.content.phraseInput,
                             card.content.targetText,
