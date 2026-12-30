@@ -12,8 +12,8 @@ export default async function Home() {
   const isSignedIn = Boolean(session?.user?.id);
 
   return (
-    <main className="signin-shell">
-      <section className="home-shell">
+    <main className="signin-shell grid-cols-1">
+      <section className="home-shell min-w-0 grid-cols-1">
         <header className="home-topbar">
           <div className="signin-brand">
             <span className="signin-hanzi" aria-hidden="true">
